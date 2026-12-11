@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<title>肉品出貨與月結對帳</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: "Microsoft JhengHei", sans-serif; max-width: 860px; margin: 40px auto; padding: 0 16px; color: #222; background: #faf8f5; }
+  h1 { font-size: 22px; margin-bottom: 4px; }
+  .sub { color: #777; font-size: 13px; margin-bottom: 24px; }
+  section { background: #fff; border: 1px solid #e3ddd3; border-radius: 10px; padding: 18px 20px; margin-bottom: 20px; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  label { display: block; font-size: 13px; color: #555; margin-top: 10px; }
+  input, select { width: 100%; padding: 7px 9px; font-size: 14px; border: 1px solid #ccc; border-radius: 6px; margin-top: 3px; }
+  button { margin-top: 14px; padding: 8px 18px; font-size: 14px; border: none; border-radius: 6px; background: #b5502f; color: #fff; cursor: pointer; }
+  button:hover { background: #973f23; }
+  button.secondary { background: #6b6358; }
+  button.secondary:hover { background: #534c44; }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #eee; }
+  th { color: #777; font-weight: 600; }
+  .msg { margin-top: 10px; font-size: 13px; padding: 8px 10px; border-radius: 6px; display: none; }
+  .msg.ok { background: #eaf5ea; color: #2a6b2a; display: block; }
+  .msg.err { background: #fbe9e7; color: #a33a2a; display: block; }
+  .settled { color: #999; }
+  .row-actions { display: flex; gap: 10px; align-items: flex-end; }
+  .row-actions > div { flex: 1; }
+</style>
+</head>
+<body>
+
+<h1>肉品出貨與月結對帳</h1>
+<div class="sub">彩虹小馬初試 MVP demo 頁面，呼叫下方三支核心 API（建立出貨 / 依客戶月份查詢 / 月結彙總）</div>
+
+<section>
+  <h2>建立出貨紀錄</h2>
+  <label>客戶
+    <select id="createCustomer"></select>
+  </label>
+  <label>品項 <input id="item" placeholder="例如：五花肉"></label>
+  <label>重量（kg） <input id="weight" type="number" step="0.001" placeholder="例如：12.5"></label>
+  <label>當日單價（元/kg） <input id="unitPrice" type="number" step="0.01" placeholder="例如：95"></label>
+  <button onclick="createShipment()">送出</button>
+  <div id="createMsg" class="msg"></div>
+</section>
+
+<section>
+  <h2>查詢出貨紀錄</h2>
+  <div class="row-actions">
+    <div>
+      <label>客戶
+        <select id="queryCustomer"></select>
+      </label>
+    </div>
+    <div>
+      <label>月份（選填） <input id="queryMonth" placeholder="yyyy-MM，例如 2026-12"></label>
+    </div>
+  </div>
+  <button onclick="queryShipments()">查詢</button>
+  <button class="secondary" onclick="settleCustomer()">對這位客戶月結</button>
+  <div id="queryMsg" class="msg"></div>
+  <table id="resultTable" style="display:none">
+    <thead><tr><th>日期</th><th>品項</th><th>重量</th><th>單價</th><th>金額</th><th>狀態</th></tr></thead>
+    <tbody id="resultBody"></tbody>
+  </table>
+</section>
+
+<script>
+const api = (path, opts) => fetch(path, opts).then(async r => {
+  const body = await r.json().catch(() => null);
+  return { ok: r.ok, status: r.status, body };
+});
+
+async function loadCustomers() {
+  const { body } = await api('/customers');
+  const opts = (body || []).map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  document.getElementById('createCustomer').innerHTML = opts;
+  document.getElementById('queryCustomer').innerHTML = opts;
+}
+
+function showMsg(id, ok, text) {
+  const el = document.getElementById(id);
+  el.className = 'msg ' + (ok ? 'ok' : 'err');
+  el.textContent = text;
+}
+
+async function createShipment() {
+  const customerId = Number(document.getElementById('createCustomer').value);
+  const item = document.getElementById('item').value.trim();
+  const weight = Number(document.getElementById('weight').value);
+  const unitPrice = Number(document.getElementById('unitPrice').value);
+  const requestId = 'web-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+
+  const { ok, body } = await api('/shipments', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ customerId, item, weight, unitPrice, date: null, requestId })
+  });
+
+  if (ok) {
+    showMsg('createMsg', true, `建立成功：#${body.id}，金額 ${body.amount} 元`);
+    document.getElementById('item').value = '';
+    document.getElementById('weight').value = '';
+    document.getElementById('unitPrice').value = '';
+  } else {
+    showMsg('createMsg', false, body?.error || '建立失敗');
+  }
+}
+
+async function queryShipments() {
+  const customerId = document.getElementById('queryCustomer').value;
+  const month = document.getElementById('queryMonth').value.trim();
+  const url = `/customers/${customerId}/shipments${month ? '?month=' + encodeURIComponent(month) : ''}`;
+  const { ok, body } = await api(url);
+
+  if (!ok) {
+    showMsg('queryMsg', false, body?.error || '查詢失敗');
+    document.getElementById('resultTable').style.display = 'none';
+    return;
+  }
+
+  document.getElementById('queryMsg').style.display = 'none';
+  const rows = body.map(s => `<tr class="${s.isSettled ? 'settled' : ''}">
+    <td>${s.date}</td><td>${s.item}</td><td>${s.weight}</td><td>${s.unitPrice}</td>
+    <td>${s.amount}</td><td>${s.isSettled ? '已結清' : '未結清'}</td>
+  </tr>`).join('');
+  document.getElementById('resultBody').innerHTML = rows || '<tr><td colspan="6">沒有紀錄</td></tr>';
+  document.getElementById('resultTable').style.display = 'table';
+}
+
+async function settleCustomer() {
+  const customerId = document.getElementById('queryCustomer').value;
+  const { ok, body } = await api(`/customers/${customerId}/settle`, { method: 'POST' });
+
+  if (ok) {
+    showMsg('queryMsg', true, body.settledCount > 0
+      ? `月結完成：${body.customerName} 共 ${body.settledCount} 筆，總金額 ${body.totalAmount} 元`
+      : `${body.message || '沒有未結清的紀錄'}`);
+    queryShipments();
+  } else {
+    showMsg('queryMsg', false, body?.error || '月結失敗');
+  }
+}
+
+loadCustomers();
+</script>
+</body>
+</html>

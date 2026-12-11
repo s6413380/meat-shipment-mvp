@@ -1,0 +1,10 @@
+backend/MeatShipment.Api/bin/
+backend/MeatShipment.Api/obj/
+backend/MeatShipment.Api/*.db
+backend/MeatShipment.Api/*.db-shm
+backend/MeatShipment.Api/*.db-wal
+.vs/
+*.user
+ChristyLove_工程師初試簡報.pptx
+docs/challenge.md
+CLAUDE.md

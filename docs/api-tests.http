@@ -1,0 +1,58 @@
+@baseUrl = http://localhost:5000
+
+### 1. 建立出貨紀錄（正常情境）
+POST {{baseUrl}}/shipments
+Content-Type: application/json
+
+{
+  "customerId": 1,
+  "item": "五花肉",
+  "weight": 10.5,
+  "unitPrice": 95,
+  "requestId": "demo-001"
+}
+
+### 2. 查詢客戶某月份的出貨紀錄
+GET {{baseUrl}}/customers/1/shipments?month=2026-12
+
+### 3. 月結彙總
+POST {{baseUrl}}/customers/1/settle
+
+### 失敗情境 A：重複操作（用同一個 requestId 再送一次）
+POST {{baseUrl}}/shipments
+Content-Type: application/json
+
+{
+  "customerId": 1,
+  "item": "五花肉",
+  "weight": 10.5,
+  "unitPrice": 95,
+  "requestId": "demo-001"
+}
+
+### 失敗情境 B：越權存取（用客戶 2 的路徑去查客戶 1 的出貨紀錄 id=1）
+GET {{baseUrl}}/customers/2/shipments/1
+
+### 失敗情境 C：格式錯誤（負數重量）
+POST {{baseUrl}}/shipments
+Content-Type: application/json
+
+{
+  "customerId": 1,
+  "item": "測試",
+  "weight": -5,
+  "unitPrice": 95,
+  "requestId": "demo-002"
+}
+
+### 資安測試：在品項欄位塞 SQL Injection 字串
+POST {{baseUrl}}/shipments
+Content-Type: application/json
+
+{
+  "customerId": 1,
+  "item": "五花肉'; DROP TABLE ShipmentRecords; --",
+  "weight": 1,
+  "unitPrice": 10,
+  "requestId": "demo-sqli-001"
+}
