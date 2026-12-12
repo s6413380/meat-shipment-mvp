@@ -39,9 +39,7 @@ dotnet run
 5. 同一個 `requestId` 連送兩次 `POST /shipments`：第二次回應 `409 Conflict`，附帶第一次建立的 `existingShipmentId`，不會產生重複紀錄
 6. `POST /shipments` 帶負數重量：回應 `400 Bad Request`，訊息「重量必須大於 0」
 7. 用客戶 A 的路徑查客戶 B 的出貨紀錄 id：回應 `404 Not Found`，訊息「找不到這筆出貨紀錄」，不會透露該筆紀錄其實存在但屬於別人
-
-**異常情境（待測）**
-8. 品項欄位帶 SQL Injection 字串（`'; DROP TABLE ShipmentRecords; --`）：預期會被當成純文字存進 `Item` 欄位，資料表不會被破壞，查詢後會原樣顯示該字串，證明未被當成 SQL 指令執行
+8. 品項欄位帶 SQL Injection 字串（`五花肉'; DROP TABLE ShipmentRecords; --`）：已實測，正常建立成功，查詢後該筆紀錄的品項欄位完整保留原字串（含單引號、分號），資料表未被破壞，證明未被當成 SQL 指令執行
 
 完整的測試請求與對照表見 `docs/api-tests.http` 跟 `docs/security-tests.md`。
 
